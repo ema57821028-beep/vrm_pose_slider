@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VRM Pose Slider v17.1</title>
+<title>VRM Pose Slider v17.2</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10141d;color:#eef3fb;font-family:system-ui,sans-serif}
 header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}header p{font-size:12px;color:#aab6c8;margin:4px 0 0}
@@ -37,7 +37,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 </script>
 </head>
 <body>
-<header><h1>VRM ポーズスライダー v17.1</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
+<header><h1>VRM ポーズスライダー v17.2</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
 <section id="stage">
 <canvas id="view"></canvas>
 <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
@@ -50,6 +50,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <button class="bottom" data-view="bottom">下</button>
 </div>
 <button id="cameraHome" type="button">視点リセット</button>
+<button id="cameraFace" type="button" style="position:absolute;right:12px;top:174px;padding:6px 9px;font-size:11px;background:#285078">顔に注目</button>
 <div id="cameraHelp">ドラッグ：回転 ／ ピンチ：拡大縮小</div>
 </section>
 <main>
@@ -134,10 +135,49 @@ document.getElementById('cameraHome').addEventListener('click',()=>{
  camera.lookAt(orbit.target);
  orbit.update();
 });
+// 頭ボーンを注視点にして、顔へズームしやすくする。
+// カメラの向きと距離は維持したまま、注視点だけを頭へ移動する。
+document.getElementById('cameraFace').addEventListener('click',()=>{
+ if(!vrm)return;
+ const head=vrm.humanoid?.getNormalizedBoneNode('head');
+ if(!head)return;
+ vrm.scene.updateMatrixWorld(true);
+ const nextTarget=head.getWorldPosition(new THREE.Vector3());
+ nextTarget.y+=0.035;
+ const shift=nextTarget.clone().sub(orbit.target);
+ orbit.target.copy(nextTarget);
+ camera.position.add(shift);
+ camera.lookAt(orbit.target);
+ orbit.update();
+});
 scene.add(new THREE.HemisphereLight(0xffffff,0x667088,2));
 const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,3);scene.add(light);
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
 let vrm=null;const base=new Map(),controls=[],faceControls=[];
+// カメラがモデル表面を通り抜けないようにする。
+// カメラから注視点へ向かう線上の最初のメッシュ表面で止める。
+// 初期カメラはモデル外なので、通常操作で体内へ侵入するのを防げる。
+const cameraSurfaceRay=new THREE.Raycaster();
+const cameraSurfaceMargin=0.025;
+function keepCameraOutsideModel(){
+ if(!vrm)return;
+ const cameraPos=camera.position;
+ const toTarget=orbit.target.clone().sub(cameraPos);
+ const distance=toTarget.length();
+ if(distance<0.0001)return;
+ const direction=toTarget.multiplyScalar(1/distance);
+ cameraSurfaceRay.set(cameraPos,direction);
+ cameraSurfaceRay.near=0.001;
+ cameraSurfaceRay.far=distance;
+ const hits=cameraSurfaceRay.intersectObject(vrm.scene,true);
+ if(!hits.length)return;
+ const hit=hits.find(h=>h.distance>0.002);
+ if(!hit)return;
+ const safeDistance=Math.max(0.01,hit.distance-cameraSurfaceMargin);
+ if(distance>safeDistance){
+  camera.position.copy(cameraPos).addScaledVector(direction,safeDistance);
+ }
+}
 const faceInfo=document.getElementById('faceInfo');
 const expressionNames=[
  ['まばたき','blink'],['左目を閉じる','blinkLeft'],['右目を閉じる','blinkRight'],
@@ -388,6 +428,8 @@ function loop(){
     }
    }
   }
+  vrm.scene.updateMatrixWorld(true);
+  keepCameraOutsideModel();
  }
  renderer.render(scene,camera);
 }
