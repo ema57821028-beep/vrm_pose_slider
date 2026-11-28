@@ -59,12 +59,22 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <label class="pick">JSON読込<input id="jsonFile" type="file" accept=".json"></label>
 </div>
 <div id="status">VRMファイルを選択してね。</div>
-<div id="arms" class="group"><h2>肩・腕</h2></div>
-<div id="elbows" class="group"><h2>肘・手首</h2></div>
-<div id="legs" class="group"><h2>股関節・脚</h2></div>
-<div id="knees" class="group"><h2>膝・足首</h2></div>
-<div id="body" class="group"><h2>胴体・頭</h2></div>
-<div id="face" class="group"><h2>目・舌・表情</h2><p id="faceInfo" style="font-size:11px;color:#aab6c8">VRMを読み込むと使用できる表情スライダーが表示されるよ。</p></div>
+<div id="headGroup" class="group"><h2>① 頭</h2></div>
+<div id="upperBodyGroup" class="group"><h2>② 上半身</h2></div>
+<div id="rightArmGroup" class="group"><h2>③ 右腕</h2></div>
+<div id="rightElbowGroup" class="group"><h2>④ 右肘</h2></div>
+<div id="rightHandGroup" class="group"><h2>⑤ 右手</h2></div>
+<div id="leftArmGroup" class="group"><h2>⑥ 左腕</h2></div>
+<div id="leftElbowGroup" class="group"><h2>⑦ 左肘</h2></div>
+<div id="leftHandGroup" class="group"><h2>⑧ 左手</h2></div>
+<div id="rightLegGroup" class="group"><h2>⑨ 右足</h2></div>
+<div id="rightKneeGroup" class="group"><h2>⑩ 右膝</h2></div>
+<div id="leftLegGroup" class="group"><h2>⑪ 左足</h2></div>
+<div id="leftKneeGroup" class="group"><h2>⑫ 左膝</h2></div>
+<div id="rightAnkleGroup" class="group"><h2>⑬ 右足首</h2></div>
+<div id="leftAnkleGroup" class="group"><h2>⑭ 左足首</h2></div>
+<div id="extraGroup" class="group"><h2>追加・補助（従来項目）</h2></div>
+<div id="face" class="group"><h2>⑮ 舌・目・表情</h2><p id="faceInfo" style="font-size:11px;color:#aab6c8">VRMを読み込むと使用できる表情スライダーが表示されるよ。</p></div>
 <p><small>試作版：ポーズはJSON形式で保存します。VRMA書き出しにはまだ対応していません。3D表示ライブラリの読み込みにインターネット接続が必要です。</small></p>
 </main>
 <script type="module">
@@ -129,19 +139,85 @@ const expressionNames=[
 ];
 const status=document.querySelector('#status');
 const specs={
- arms:[['左肩','leftShoulder','z',-70,70],['右肩','rightShoulder','z',-70,70],['左上腕','leftUpperArm','z',-100,100],['右上腕','rightUpperArm','z',-100,100]],
- elbows:[['左肘','leftLowerArm','z',-150,150],['右肘','rightLowerArm','z',-150,150],['左手首','leftHand','x',-120,120],['右手首','rightHand','x',-120,120]],
- legs:[['左脚の開き','leftUpperLeg','z',-90,90],['右脚の開き','rightUpperLeg','z',-90,90],['左脚前後','leftUpperLeg','x',-100,100],['右脚前後','rightUpperLeg','x',-100,100]],
- knees:[['左膝','leftLowerLeg','x',-150,150],['右膝','rightLowerLeg','x',-150,150],['左足首','leftFoot','x',-90,90],['右足首','rightFoot','x',-90,90]],
- body:[['腰','hips','x',-90,90],['背中','spine','x',-90,90],['胸','chest','x',-90,90],['首','neck','x',-90,90],['頭','head','x',-90,90]]
+ headGroup:[
+  ['頭：前後','head','x',-50,50],['頭：左右','head','y',-50,50],['頭：傾き','head','z',-45,45]
+ ],
+ upperBodyGroup:[
+  ['腰曲げ：前後','spine','x',-70,70],['腰曲げ：左右','spine','z',-55,55],['腰曲げ：ひねり','spine','y',-65,65]
+ ],
+ rightArmGroup:[
+  ['右腕：前後','rightUpperArm','x',-100,100],['右腕：左右','rightUpperArm','z',-100,100],['右腕：ひねり','rightUpperArm','y',-90,90]
+ ],
+ rightElbowGroup:[
+  ['右肘：曲げ','rightLowerArm','x',-145,15],['右肘：ひねり','rightLowerArm','y',-90,90]
+ ],
+ rightHandGroup:[
+  ['右手：指を自然に曲げる','rightFingers','x',0,100],['右手：ひねり','rightHand','y',-90,90],['右手首：曲げ','rightHand','x',-90,90]
+ ],
+ leftArmGroup:[
+  ['左腕：前後','leftUpperArm','x',-100,100],['左腕：左右','leftUpperArm','z',-100,100],['左腕：ひねり','leftUpperArm','y',-90,90]
+ ],
+ leftElbowGroup:[
+  ['左肘：曲げ','leftLowerArm','x',-145,15],['左肘：ひねり','leftLowerArm','y',-90,90]
+ ],
+ leftHandGroup:[
+  ['左手：指を自然に曲げる','leftFingers','x',0,100],['左手：ひねり','leftHand','y',-90,90],['左手首：曲げ','leftHand','x',-90,90]
+ ],
+ rightLegGroup:[
+  ['右足：前後','rightUpperLeg','x',-100,100],['右足：左右','rightUpperLeg','z',-75,75],['右足：ひねり','rightUpperLeg','y',-75,75]
+ ],
+ rightKneeGroup:[['右膝：曲げ','rightLowerLeg','x',-150,10]],
+ leftLegGroup:[
+  ['左足：前後','leftUpperLeg','x',-100,100],['左足：左右','leftUpperLeg','z',-75,75],['左足：ひねり','leftUpperLeg','y',-75,75]
+ ],
+ leftKneeGroup:[['左膝：曲げ','leftLowerLeg','x',-150,10]],
+ rightAnkleGroup:[['右足首：前後','rightFoot','x',-65,65],['右足首：ひねり','rightFoot','y',-55,55]],
+ leftAnkleGroup:[['左足首：前後','leftFoot','x',-65,65],['左足首：ひねり','leftFoot','y',-55,55]],
+ extraGroup:[
+  ['腰全体：前後','hips','x',-60,60],['腰全体：左右','hips','z',-45,45],['腰全体：ひねり','hips','y',-60,60],
+  ['胸：前後','chest','x',-45,45],['首：前後','neck','x',-45,45],
+  ['右肩：上下','rightShoulder','z',-55,55],['左肩：上下','leftShoulder','z',-55,55]
+ ]
 };
+const fingerNames=(side)=>[
+ `${side}ThumbMetacarpal`,`${side}ThumbProximal`,`${side}ThumbDistal`,
+ `${side}IndexProximal`,`${side}IndexIntermediate`,`${side}IndexDistal`,
+ `${side}MiddleProximal`,`${side}MiddleIntermediate`,`${side}MiddleDistal`,
+ `${side}RingProximal`,`${side}RingIntermediate`,`${side}RingDistal`,
+ `${side}LittleProximal`,`${side}LittleIntermediate`,`${side}LittleDistal`
+];
 function nodeFor(name){return vrm?.humanoid?.getNormalizedBoneNode(name)||null}
-function apply(bone,axis,degrees){const node=nodeFor(bone),q=base.get(bone);if(!node||!q)return;const v=axis==='x'?new THREE.Vector3(1,0,0):axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);node.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(v,THREE.MathUtils.degToRad(degrees)));}
-for(const [id,items] of Object.entries(specs))for(const [label,bone,axis,min,max] of items){
- const row=document.createElement('div');row.className='row';row.innerHTML=`<label>${label}</label><input type="range" min="${min}" max="${max}" value="0"><output>0°</output>`;
+function apply(bone,axis,degrees){
+ const node=nodeFor(bone),q=base.get(bone);if(!node||!q)return;
+ const v=axis==='x'?new THREE.Vector3(1,0,0):axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);
+ node.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(v,THREE.MathUtils.degToRad(degrees)));
+}
+function makePoseSlider(groupId,label,key,targets,min,max,unit='°'){
+ const row=document.createElement('div');row.className='row';
+ row.innerHTML=`<label>${label}</label><input type="range" min="${min}" max="${max}" value="${min<=0&&max>=0?0:min}"><output>0${unit}</output>`;
  const input=row.querySelector('input'),out=row.querySelector('output');
- input.addEventListener('input',()=>{out.value=input.value+'°';apply(bone,axis,+input.value)});
- document.getElementById(id).append(row);controls.push({input,out,bone,axis});
+ const initial=Number(input.value);
+ const applyValue=(v)=>{
+  for(const t of targets){
+   const node=nodeFor(t.bone),q=base.get(t.bone);if(!node||!q)continue;
+   const axisVec=t.axis==='x'?new THREE.Vector3(1,0,0):t.axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);
+   node.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad(v*t.scale)));
+  }
+ };
+ input.addEventListener('input',()=>{const v=Number(input.value);out.value=v+unit;applyValue(v)});
+ document.getElementById(groupId).append(row);
+ controls.push({input,out,key,targets,min,max,unit,applyValue,initial});
+}
+for(const [groupId,items] of Object.entries(specs)){
+ for(const [label,bone,axis,min,max] of items){
+  if(bone==='rightFingers'||bone==='leftFingers'){
+   const side=bone==='rightFingers'?'right':'left';
+   const targets=fingerNames(side).map((b,i)=>({bone:b,axis:'x',scale:(i<3?(i===0?.35:.55):i%3===0?-.72:i%3===1?-.58:-.38)}));
+   makePoseSlider(groupId,label,bone,targets,min,max,'%');
+  }else{
+   makePoseSlider(groupId,label,bone+'_'+axis,[{bone,axis,scale:1}],min,max);
+  }
+ }
 }
 function addFaceSlider(label,key,kind,target){
  const row=document.createElement('div');row.className='row';
@@ -198,7 +274,7 @@ function buildFaceControls(){
  :'このVRMには対応する目・舌の表情データが見つからなかったよ。';
 }
 function reset(){
- for(const c of controls){c.input.value=0;c.out.value='0°';apply(c.bone,c.axis,0)}
+ for(const c of controls){c.input.value=c.initial;c.out.value=c.initial+c.unit;c.applyValue(c.initial);}
  for(const c of faceControls){c.input.value=0;c.out.value='0%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,0);else if(c.kind==='morph')c.target.value=0;else if(c.kind==='bone'){c.input.value=50;c.out.value='0°';c.target.node.quaternion.copy(c.target.base);}}
 }
 document.getElementById('vrmFile').addEventListener('change',async e=>{
@@ -212,15 +288,15 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
   vrm=gltf.userData.vrm;
   if(!vrm)throw new Error('VRMデータが見つかりません。VRM形式か確認してね。');
   VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);base.clear();
-  for(const c of controls){const node=nodeFor(c.bone);if(node&&!base.has(c.bone))base.set(c.bone,node.quaternion.clone())}
+  for(const c of controls){for(const t of c.targets){const node=nodeFor(t.bone);if(node&&!base.has(t.bone))base.set(t.bone,node.quaternion.clone())}}
   document.getElementById('hint').hidden=true;buildFaceControls();reset();
   status.textContent=`読み込み完了：${file.name}`;
  }catch(err){console.error(err);status.textContent=`読み込み失敗：${err?.message||err}（通信またはVRM形式を確認してね）`;}
  finally{if(objectUrl)URL.revokeObjectURL(objectUrl);}
 });
 document.getElementById('reset').onclick=reset;
-document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v2',pose:controls.map(c=>({bone:c.bone,axis:c.axis,deg:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){const c=controls.find(x=>x.bone===p.bone&&x.axis===p.axis);if(c){c.input.value=p.deg;c.out.value=p.deg+'°';apply(p.bone,p.axis,p.deg)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.value=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
+document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v3',pose:controls.map(c=>({key:c.key,value:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){let c=p.key?controls.find(x=>x.key===p.key):controls.find(x=>x.targets?.length===1&&x.targets[0].bone===p.bone&&x.targets[0].axis===p.axis);if(c){const v=p.value??p.deg;c.input.value=v;c.out.value=v+c.unit;c.applyValue(v)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.value=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
 function resize(){const r=document.getElementById('stage').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
 function loop(){
