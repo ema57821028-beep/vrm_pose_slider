@@ -198,10 +198,21 @@ function makePoseSlider(groupId,label,key,targets,min,max,unit='°'){
  const input=row.querySelector('input'),out=row.querySelector('output');
  const initial=Number(input.value);
  const applyValue=(v)=>{
-  for(const t of targets){
-   const node=nodeFor(t.bone),q=base.get(t.bone);if(!node||!q)continue;
-   const axisVec=t.axis==='x'?new THREE.Vector3(1,0,0):t.axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);
-   node.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad(v*t.scale)));
+  // 同じ関節を操作する複数スライダーの値を合成してから反映する。
+  // これにより前後・左右・ひねりを同時に保持できる。
+  const affectedBones=new Set(targets.map(t=>t.bone));
+  for(const bone of affectedBones){
+   const node=nodeFor(bone),q=base.get(bone);if(!node||!q)continue;
+   const combined=q.clone();
+   for(const control of controls){
+    const controlValue=Number(control.input.value);
+    for(const t of control.targets){
+     if(t.bone!==bone)continue;
+     const axisVec=t.axis==='x'?new THREE.Vector3(1,0,0):t.axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);
+     combined.multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad(controlValue*t.scale)));
+    }
+   }
+   node.quaternion.copy(combined);
   }
  };
  input.addEventListener('input',()=>{const v=Number(input.value);out.value=v+unit;applyValue(v)});
