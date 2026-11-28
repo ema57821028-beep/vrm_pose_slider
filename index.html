@@ -37,7 +37,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 </script>
 </head>
 <body>
-<header><h1>VRM ポーズスライダー v21</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
+<header><h1>VRM ポーズスライダー v22</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
 <section id="stage">
 <canvas id="view"></canvas>
 <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
@@ -264,8 +264,8 @@ for(const [groupId,items] of Object.entries(specs)){
    // 左右差の報告に基づく個別方向補正。
    if(bone==='leftUpperArm'&&(axis==='z'||axis==='y')) scale=-1;
    // 実機確認：左肘の曲げ方向は正常。右肘だけ反対方向へ曲がるため、
-   // 右前腕の曲げ(X軸)は標準方向で動かす。ひねり(Y軸)は変更しない。
-   if(bone==='rightLowerArm'&&axis==='x') scale=1;
+   // 右前腕の曲げ(X軸)のみ回転符号を反転する。ひねり(Y軸)は変更しない。
+   if(bone==='rightLowerArm'&&axis==='x') scale=-1;
    // v18: 肘の曲げ・ひねりの軸割り当ては左右とも維持する。
    if(bone==='leftHand'&&axis==='y') scale=-1;
    // 左脚の左右スライダーは v10 の反転で逆方向になったため標準方向へ戻す。
