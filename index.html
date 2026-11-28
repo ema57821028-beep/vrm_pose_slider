@@ -59,7 +59,8 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <label class="pick">JSON読込<input id="jsonFile" type="file" accept=".json"></label>
 </div>
 <div id="status">VRMファイルを選択してね。</div>
-<p style="font-size:11px;color:#aab6c8;margin:4px 0 8px">各関節の複数軸は独立した角度として保持し、固定順序で合成します。</p>
+<p style="font-size:11px;color:#aab6c8;margin:4px 0 8px">各スライダーは部位ごとの動作に合わせて回転軸を割り当てる試作版です。モデルによって軸方向の確認が必要です。</p>
+<p style="font-size:11px;color:#ffd28a;margin:4px 0 8px">検証中：腕はX軸をひねり、Y軸を前後、Z軸を左右として仮割り当てしています。肘・手首も同様に仮設定です。</p>
 <div id="headGroup" class="group"><h2>① 頭</h2></div>
 <div id="upperBodyGroup" class="group"><h2>② 上半身</h2></div>
 <div id="rightArmGroup" class="group"><h2>③ 右腕</h2></div>
@@ -147,22 +148,22 @@ const specs={
   ['腰曲げ：前後','spine','x',-70,70],['腰曲げ：左右','spine','z',-55,55],['腰曲げ：ひねり','spine','y',-65,65]
  ],
  rightArmGroup:[
-  ['右腕：前後','rightUpperArm','x',-100,100],['右腕：左右','rightUpperArm','z',-100,100],['右腕：ひねり','rightUpperArm','y',-90,90]
+  ['右腕：前後','rightUpperArm','y',-100,100],['右腕：左右','rightUpperArm','z',-100,100],['右腕：ひねり','rightUpperArm','x',-90,90]
  ],
  rightElbowGroup:[
-  ['右肘：曲げ','rightLowerArm','x',-145,15],['右肘：ひねり','rightLowerArm','y',-90,90]
+  ['右肘：曲げ','rightLowerArm','z',-145,15],['右肘：ひねり','rightLowerArm','x',-90,90]
  ],
  rightHandGroup:[
-  ['右手：指を自然に曲げる','rightFingers','x',0,100],['右手：ひねり','rightHand','y',-90,90],['右手首：曲げ','rightHand','x',-90,90]
+  ['右手：指を自然に曲げる','rightFingers','x',0,100],['右手：ひねり','rightHand','x',-90,90],['右手首：曲げ','rightHand','z',-90,90]
  ],
  leftArmGroup:[
-  ['左腕：前後','leftUpperArm','x',-100,100],['左腕：左右','leftUpperArm','z',-100,100],['左腕：ひねり','leftUpperArm','y',-90,90]
+  ['左腕：前後','leftUpperArm','y',-100,100],['左腕：左右','leftUpperArm','z',-100,100],['左腕：ひねり','leftUpperArm','x',-90,90]
  ],
  leftElbowGroup:[
-  ['左肘：曲げ','leftLowerArm','x',-145,15],['左肘：ひねり','leftLowerArm','y',-90,90]
+  ['左肘：曲げ','leftLowerArm','z',-145,15],['左肘：ひねり','leftLowerArm','x',-90,90]
  ],
  leftHandGroup:[
-  ['左手：指を自然に曲げる','leftFingers','x',0,100],['左手：ひねり','leftHand','y',-90,90],['左手首：曲げ','leftHand','x',-90,90]
+  ['左手：指を自然に曲げる','leftFingers','x',0,100],['左手：ひねり','leftHand','x',-90,90],['左手首：曲げ','leftHand','z',-90,90]
  ],
  rightLegGroup:[
   ['右足：前後','rightUpperLeg','x',-100,100],['右足：左右','rightUpperLeg','z',-75,75],['右足：ひねり','rightUpperLeg','y',-75,75]
@@ -315,7 +316,7 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
  finally{if(objectUrl)URL.revokeObjectURL(objectUrl);}
 });
 document.getElementById('reset').onclick=reset;
-document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v3',pose:controls.map(c=>({key:c.key,value:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v4',pose:controls.map(c=>({key:c.key,value:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){let c=p.key?controls.find(x=>x.key===p.key):controls.find(x=>x.targets?.length===1&&x.targets[0].bone===p.bone&&x.targets[0].axis===p.axis);if(c){const v=p.value??p.deg;c.input.value=v;c.out.value=v+c.unit;c.applyValue(v)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.value=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
 function resize(){const r=document.getElementById('stage').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
