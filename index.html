@@ -181,6 +181,14 @@ const specs={
   ['右肩：上下','rightShoulder','z',-55,55],['左肩：上下','leftShoulder','z',-55,55]
  ]
 };
+// Hips位置は回転とは別に平行移動できるようにする。
+// 値はcmで扱い、正規化Humanoidのhips位置へ初期位置からの差分を加える。
+const hipsPositionSpecs=[
+ ['腰位置：上下','y',-30,30],
+ ['腰位置：前後（お尻を後ろへ）','z',-30,30]
+];
+const positionControls=[];
+let hipsBasePosition=null;
 const fingerNames=(side)=>[
  `${side}ThumbMetacarpal`,`${side}ThumbProximal`,`${side}ThumbDistal`,
  `${side}IndexProximal`,`${side}IndexIntermediate`,`${side}IndexDistal`,
@@ -270,6 +278,22 @@ for(const [groupId,items] of Object.entries(specs)){
   }
  }
 }
+function makeHipsPositionSlider(label,axis,min,max){
+ const row=document.createElement('div');row.className='row';
+ row.innerHTML=`<label>${label}</label><input type="range" min="${min}" max="${max}" value="0"><output>0cm</output>`;
+ const input=row.querySelector('input'),out=row.querySelector('output');
+ const control={key:'hips_pos_'+axis,axis,input,out,initial:0};
+ const apply=()=>{
+  const node=nodeFor('hips');if(!node||!hipsBasePosition)return;
+  const direction=axis==='z'?-1:1;
+  const offset=Number(input.value)*0.01*direction;
+  node.position[axis]=hipsBasePosition[axis]+offset;
+ };
+ input.addEventListener('input',()=>{out.value=input.value+'cm';apply()});
+ document.getElementById('extraGroup').append(row);
+ control.apply=apply;positionControls.push(control);
+}
+for(const [label,axis,min,max] of hipsPositionSpecs)makeHipsPositionSlider(label,axis,min,max);
 function addFaceSlider(label,key,kind,target){
  const row=document.createElement('div');row.className='row';
  row.innerHTML=`<label>${label}</label><input type="range" min="0" max="100" value="0"><output>0%</output>`;
@@ -325,6 +349,7 @@ function buildFaceControls(){
  :'このVRMには対応する目・舌の表情データが見つからなかったよ。';
 }
 function reset(){
+ for(const c of positionControls){c.input.value=0;c.out.value='0cm';c.apply();}
  for(const c of controls){c.input.value=c.initial;c.out.value=c.initial+c.unit;c.applyValue(c.initial);}
  for(const c of faceControls){c.input.value=0;c.out.value='0%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,0);else if(c.kind==='morph')c.target.value=0;else if(c.kind==='bone'){c.input.value=50;c.out.value='0°';c.target.node.quaternion.copy(c.target.base);}}
 }
@@ -339,6 +364,7 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
   vrm=gltf.userData.vrm;
   if(!vrm)throw new Error('VRMデータが見つかりません。VRM形式か確認してね。');
   VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);base.clear();
+  const hipsNode=nodeFor('hips');hipsBasePosition=hipsNode?hipsNode.position.clone():null;
   for(const c of controls){for(const t of c.targets){const node=nodeFor(t.bone);if(node&&!base.has(t.bone))base.set(t.bone,node.quaternion.clone())}}
   document.getElementById('hint').hidden=true;buildFaceControls();reset();
   status.textContent=`読み込み完了：${file.name}`;
@@ -346,25 +372,5 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
  finally{if(objectUrl)URL.revokeObjectURL(objectUrl);}
 });
 document.getElementById('reset').onclick=reset;
-document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v9',pose:controls.map(c=>({key:c.key,value:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){let c=p.key?controls.find(x=>x.key===p.key):controls.find(x=>x.targets?.length===1&&x.targets[0].bone===p.bone&&x.targets[0].axis===p.axis);if(c){const v=p.value??p.deg;c.input.value=v;c.out.value=v+c.unit;c.applyValue(v)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.value=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
-function resize(){const r=document.getElementById('stage').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}
-new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
-function loop(){
- requestAnimationFrame(loop);
- orbit.update();
- if(vrm){
-  vrm.update(1/60);
-  // VRM 0.x の表情更新は毎フレーム morphTargetInfluences を書き戻すため、
-  // カスタム舌モーフはVRM更新の「後」に適用する。
-  for(const c of faceControls){
-   if(c.kind==='morph'&&c.target?.mesh?.morphTargetInfluences){
-    c.target.mesh.morphTargetInfluences[c.target.index]=c.target.value||0;
-   }
-  }
- }
- renderer.render(scene,camera);
-}
-loop();
-</script>
-</body></html>
+document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v9',pose:[...controls.map(c=>({key:c.key,value:+c.input.value})),...positionControls.map(c=>({key:c.key,value:+c.input.value}))],face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){const pc=positionControls.find(x=>x.key===p.key);if(pc){const v=p.value??0;pc.input.value=v;pc.out.value=v+'cm';pc.apply();continue;}let c=p.key?controls.find(x=>x.key===p.key):controls.find(x=>x.targets?.length===1&&x.targets[0].bone===p.bone&&x.targets[0].axis===p.axis);if(c){const v=p.value??p.deg;c.input.value=v;c.out.value=v+c.unit;c.applyValue(v)}}for(const f of data.face||[]){const c=faceControls.find(x
