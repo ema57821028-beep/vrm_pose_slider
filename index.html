@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VRM Pose Slider v17</title>
+<title>VRM Pose Slider v17.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10141d;color:#eef3fb;font-family:system-ui,sans-serif}
 header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}header p{font-size:12px;color:#aab6c8;margin:4px 0 0}
@@ -37,7 +37,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 </script>
 </head>
 <body>
-<header><h1>VRM ポーズスライダー v17</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
+<header><h1>VRM ポーズスライダー v17.1</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
 <section id="stage">
 <canvas id="view"></canvas>
 <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
@@ -59,7 +59,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <label class="pick">JSON読込<input id="jsonFile" type="file" accept=".json"></label>
 </div>
 <div id="status">VRMファイルを選択してね。</div>
-<p style="font-size:11px;color:#aab6c8;margin:4px 0 8px">顔・舌の近接表示を調整。ポーズ計算はWeb VRM Poserの正規化Humanoidボーン＋Euler XYZ直接設定方式。肘は実機確認に基づき左右ともY軸を曲げ、X軸をひねりに割り当て。左腕・左手の指定軸を反転補正。左脚の左右は標準方向へ戻しました。左右の指はWeb VRM Poserの指プリセットを参考に、右+Z／左-Zで曲げる方式に変更しました。</p>
+<p style="font-size:11px;color:#aab6c8;margin:4px 0 8px">ポーズ計算はWeb VRM Poserの正規化Humanoidボーン＋Euler XYZ直接設定方式。肘は実機確認に基づき左右ともY軸を曲げ、X軸をひねりに割り当て。左腕・左手の指定軸を反転補正。左脚の左右は標準方向へ戻しました。左右の指はWeb VRM Poserの指プリセットを参考に、右+Z／左-Zで曲げる方式に変更しました。</p>
 <p style="font-size:11px;color:#ffd28a;margin:4px 0 8px">注意：スライダー名と各モデルの関節の動きは、実機で引き続き確認します。</p>
 <div id="headGroup" class="group"><h2>① 頭</h2></div>
 <div id="upperBodyGroup" class="group"><h2>② 上半身</h2></div>
@@ -266,6 +266,8 @@ for(const [groupId,items] of Object.entries(specs)){
    // 右脚と非対称に見えたため、左側の外転(Z)・ひねり(Y)を反転。
    // 前後(X)と膝曲げ(X)は右脚の動きを維持する。
    let scale=1;
+   // 右肘の曲げ方向だけ反転（曲げY軸）。ひねりX軸と左肘は変更しない。
+   if(bone==='rightLowerArm'&&axis==='y') scale=-1;
    // 左右差の報告に基づく個別方向補正。
    if(bone==='leftUpperArm'&&(axis==='z'||axis==='y')) scale=-1;
    // v18: 肘は実機確認でY軸が曲げ、X軸が前腕の長軸ひねりとして動いたため、
