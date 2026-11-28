@@ -151,7 +151,7 @@ function addFaceSlider(label,key,kind,target){
  input.addEventListener('input',()=>{
   const value=Number(input.value)/100;out.value=kind==='bone'?((Number(input.value)-50)/50*target.range).toFixed(0)+'°':input.value+'%';
   if(kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(target,value);
-  if(kind==='morph')target.mesh.morphTargetInfluences[target.index]=value;
+  if(kind==='morph')target.value=value;
   if(kind==='bone'){const axisVec=target.axis==='x'?new THREE.Vector3(1,0,0):target.axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);target.node.quaternion.copy(target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((value*2-1)*target.range)));}
  });
  document.getElementById('face').append(row);
@@ -168,45 +168,38 @@ function buildFaceControls(){
   }
  }
  const seen=new Set();
- // VRM 0.x の blendShapeGroup は three-vrm の ExpressionManager 経由で操作する。
- // 生の morphTargetInfluences を直接書くと、vrm.update() の表情更新で上書きされるため、
- // Tongue_* は必ず ExpressionManager.setValue() に接続する。
- const tongueNames=['Tongue_Out','Tongue_Curl','Tongue_Left','Tongue_Right','Tongue_Twist'];
- const tongueLabels=['舌を出す','舌を丸める','舌を左へ','舌を右へ','舌をひねる'];
- for(let i=0;i<tongueNames.length;i++){
-  const name=tongueNames[i];
-  let expression=null;
-  try{expression=manager?.getExpression(name);}catch(e){}
-  if(expression){
-   addFaceSlider(tongueLabels[i],name,'expression',name);
-   count++;seen.add(name);
-  }
- }
- // 舌ボーンが定義されている別モデルの場合も操作できるようにする。
+ // 舌ボーンがあるモデルでは、ボーン操作も追加
  const tongueNodes=[];
  vrm.scene.traverse(obj=>{if(obj.isBone&&/tongue|lang|舌/i.test(obj.name))tongueNodes.push(obj);});
- for(const node of tongueNodes){
-  const original=node.quaternion.clone();
-  addFaceSlider('舌ボーン：上下 '+node.name,'tongueBone_'+node.uuid+'_x','bone',{node,axis:'x',base:original,range:35});
-  addFaceSlider('舌ボーン：左右 '+node.name,'tongueBone_'+node.uuid+'_y','bone',{node,axis:'y',base:original,range:35});
-  count+=2;
- }
- // 舌以外の目・まばたき用モーフは従来どおり直接操作する。
+ for(const node of tongueNodes){const original=node.quaternion.clone();addFaceSlider('舌ボーン：上下 '+node.name,'tongueBone_'+node.uuid+'_x','bone',{node,axis:'x',base:original,range:35});addFaceSlider('舌ボーン：左右 '+node.name,'tongueBone_'+node.uuid+'_y','bone',{node,axis:'y',base:original,range:35});count+=2;}
+ // VRM 0.x由来のモデルでは、舌モーフ名が morphTarget0 等に置き換わることがある。
+ // その場合もメッシュ名とモーフの番号から直接操作できるようにする。
+ const tongueMorphLabels=['舌を出す','舌を丸める','舌を左へ','舌を右へ','舌をひねる'];
  vrm.scene.traverse(obj=>{
-  if(!obj.isMesh||!obj.morphTargetDictionary||!obj.morphTargetInfluences)return;
-  for(const [name,index] of Object.entries(obj.morphTargetDictionary)){
-   if(!/eye|目|blink|まばたき/i.test(name))continue;
+  if(!obj.isMesh||!obj.morphTargetInfluences)return;
+  const dict=obj.morphTargetDictionary||{};
+  const isTongueMesh=/tongue|lang|舌/i.test(obj.name||'');
+  if(isTongueMesh){
+   for(let index=0;index<obj.morphTargetInfluences.length;index++){
+    const key='tongueIndex_'+obj.uuid+'_'+index;if(seen.has(key))continue;seen.add(key);
+    addFaceSlider('舌：'+(tongueMorphLabels[index]||('変形 '+(index+1))),key,'morph',{mesh:obj,index});count++;
+   }
+  }
+  for(const [name,index] of Object.entries(dict)){
+   if(!/tongue|lang|舌|eye|目|blink|まばたき/i.test(name))continue;
+   if(isTongueMesh)continue;
    const key=name+'_'+obj.uuid;if(seen.has(key))continue;seen.add(key);
-   addFaceSlider('顔：'+name,key,'morph',{mesh:obj,index});count++;
+   const label=/tongue|lang|舌/i.test(name)?'舌：'+name:'顔：'+name;
+   addFaceSlider(label,key,'morph',{mesh:obj,index});count++;
   }
  });
  faceInfo.textContent=count
- ?'舌はVRMの表情管理機能経由で操作するよ。'
+ ?'このVRMで見つかった目・表情・舌の操作項目だよ。舌メッシュのモーフは番号から直接操作するよ。'
  :'このVRMには対応する目・舌の表情データが見つからなかったよ。';
 }
 function reset(){
  for(const c of controls){c.input.value=0;c.out.value='0°';apply(c.bone,c.axis,0)}
- for(const c of faceControls){c.input.value=0;c.out.value='0%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,0);else if(c.kind==='morph')c.target.mesh.morphTargetInfluences[c.target.index]=0;else if(c.kind==='bone'){c.input.value=50;c.out.value='0°';c.target.node.quaternion.copy(c.target.base);}}
+ for(const c of faceControls){c.input.value=0;c.out.value='0%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,0);else if(c.kind==='morph')c.target.value=0;else if(c.kind==='bone'){c.input.value=50;c.out.value='0°';c.target.node.quaternion.copy(c.target.base);}}
 }
 document.getElementById('vrmFile').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
@@ -227,9 +220,24 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
 });
 document.getElementById('reset').onclick=reset;
 document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v2',pose:controls.map(c=>({bone:c.bone,axis:c.axis,deg:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){const c=controls.find(x=>x.bone===p.bone&&x.axis===p.axis);if(c){c.input.value=p.deg;c.out.value=p.deg+'°';apply(p.bone,p.axis,p.deg)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.mesh.morphTargetInfluences[c.target.index]=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
+document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){const c=controls.find(x=>x.bone===p.bone&&x.axis===p.axis);if(c){c.input.value=p.deg;c.out.value=p.deg+'°';apply(p.bone,p.axis,p.deg)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.value=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
 function resize(){const r=document.getElementById('stage').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
-function loop(){requestAnimationFrame(loop);orbit.update();if(vrm)vrm.update(1/60);renderer.render(scene,camera);}loop();
+function loop(){
+ requestAnimationFrame(loop);
+ orbit.update();
+ if(vrm){
+  vrm.update(1/60);
+  // VRM 0.x の表情更新は毎フレーム morphTargetInfluences を書き戻すため、
+  // カスタム舌モーフはVRM更新の「後」に適用する。
+  for(const c of faceControls){
+   if(c.kind==='morph'&&c.target?.mesh?.morphTargetInfluences){
+    c.target.mesh.morphTargetInfluences[c.target.index]=c.target.value||0;
+   }
+  }
+ }
+ renderer.render(scene,camera);
+}
+loop();
 </script>
 </body></html>
