@@ -16,6 +16,7 @@ header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-s
 #viewGizmo .left{left:3px;top:43px}#viewGizmo .right{right:3px;top:43px}
 #viewGizmo .top{left:41px;top:4px}#viewGizmo .bottom{left:41px;bottom:4px}
 #cameraHome{position:absolute;right:12px;top:136px;padding:6px 9px;font-size:11px;background:#14243bdc}
+#faceView{position:absolute;right:12px;top:174px;padding:6px 9px;font-size:11px;background:#284d73;border:1px solid #8fc5f5;color:#fff;border-radius:8px}
 #cameraHelp{position:absolute;right:12px;bottom:10px;padding:5px 8px;border-radius:7px;background:#10141dcc;color:#d9eaff;font-size:10px;pointer-events:none}
 main{padding:12px;max-width:900px;margin:auto}.bar{display:flex;gap:8px;flex-wrap:wrap}
 button,.pick{background:#26364c;color:white;border:1px solid #40516b;border-radius:9px;padding:10px;font-size:13px;display:inline-block}
@@ -50,6 +51,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <button class="bottom" data-view="bottom">下</button>
 </div>
 <button id="cameraHome" type="button">視点リセット</button>
+<button id="faceView" type="button">顔アップ</button>
 <div id="cameraHelp">ドラッグ：回転 ／ ピンチ：拡大縮小</div>
 </section>
 <main>
@@ -90,11 +92,13 @@ const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x202b3b);
-const camera=new THREE.PerspectiveCamera(32,1,.1,100);camera.position.set(0,1.2,3.4);
+const camera=new THREE.PerspectiveCamera(32,1,.01,100);camera.position.set(0,1.2,3.4);
 const orbit=new OrbitControls(camera,canvas);
 orbit.target.set(0,.9,0);
 orbit.enableDamping=true;
 orbit.enableZoom=true;
+orbit.minDistance=.28;
+orbit.maxDistance=12;
 orbit.enablePan=true;
 orbit.rotateSpeed=.8;
 orbit.zoomSpeed=1;
@@ -127,6 +131,24 @@ document.getElementById('cameraHome').addEventListener('click',()=>{
  camera.up.set(0,1,0);
  camera.position.set(0,1.2,3.4);
  camera.lookAt(orbit.target);
+ orbit.update();
+});
+// 顔アップ：ズームの注視点を胴体中央から頭部へ移す。
+document.getElementById('faceView').addEventListener('click',()=>{
+ if(!vrm){status.textContent='先にVRMを読み込んでね。';return;}
+ const head=nodeFor('head');
+ if(!head){status.textContent='このVRMでは頭ボーンが見つからなかったよ。';return;}
+ vrm.scene.updateMatrixWorld(true);
+ const target=new THREE.Vector3();
+ head.getWorldPosition(target);
+ target.y+=0.035;
+ const direction=camera.position.clone().sub(orbit.target).normalize();
+ if(direction.lengthSq()<0.5) direction.set(0,0,1);
+ orbit.target.copy(target);
+ camera.position.copy(target).add(direction.multiplyScalar(0.82));
+ camera.near=0.01;
+ camera.updateProjectionMatrix();
+ camera.lookAt(target);
  orbit.update();
 });
 scene.add(new THREE.HemisphereLight(0xffffff,0x667088,2));
