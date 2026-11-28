@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10141d;color:#eef3fb;font-family:system-ui,sans-serif}
 header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}header p{font-size:12px;color:#aab6c8;margin:4px 0 0}
-#stage{height:48vh;min-height:300px;background:#202b3b;position:relative;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none}
+#stage{height:34vh;min-height:230px;max-height:360px;background:#202b3b;position:sticky;top:68px;z-index:3;overflow:hidden;box-shadow:0 5px 16px #0006}canvas{width:100%;height:100%;display:block;touch-action:none}
 #hint{position:absolute;bottom:8px;left:8px;background:#10141dcc;padding:7px;border-radius:8px;font-size:12px;pointer-events:none}
 #viewGizmo{position:absolute;right:12px;top:12px;width:116px;height:116px;border-radius:50%;background:radial-gradient(circle at 32% 26%,#e8f4ff 0%,#8fb8df 13%,#426b9a 43%,#1d3555 72%,#101a2c 100%);border:2px solid #b8d8f5;box-shadow:0 5px 18px #0009,inset -8px -10px 18px #071326aa;touch-action:manipulation}
 #viewGizmo button{position:absolute;padding:4px 6px;min-width:32px;border-radius:8px;background:#14243bdc;border:1px solid #c2ddf5;color:#fff;font-size:11px;line-height:1.2}
@@ -147,10 +147,12 @@ function addFaceSlider(label,key,kind,target){
  const row=document.createElement('div');row.className='row';
  row.innerHTML=`<label>${label}</label><input type="range" min="0" max="100" value="0"><output>0%</output>`;
  const input=row.querySelector('input'),out=row.querySelector('output');
+ if(kind==='bone'){input.value=50;out.value='0°';}
  input.addEventListener('input',()=>{
-  const value=Number(input.value)/100;out.value=input.value+'%';
+  const value=Number(input.value)/100;out.value=kind==='bone'?((Number(input.value)-50)/50*target.range).toFixed(0)+'°':input.value+'%';
   if(kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(target,value);
   if(kind==='morph')target.mesh.morphTargetInfluences[target.index]=value;
+  if(kind==='bone'){const axisVec=target.axis==='x'?new THREE.Vector3(1,0,0):target.axis==='y'?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);target.node.quaternion.copy(target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((value*2-1)*target.range)));}
  });
  document.getElementById('face').append(row);
  faceControls.push({input,out,kind,target,key});
@@ -166,6 +168,10 @@ function buildFaceControls(){
   }
  }
  const seen=new Set();
+ // 舌のモーフがないモデルでも、舌ボーンがあれば回転スライダーを作る
+ const tongueNodes=[];
+ vrm.scene.traverse(obj=>{if(obj.isBone&&/tongue|lang|舌/i.test(obj.name))tongueNodes.push(obj);});
+ for(const node of tongueNodes){const original=node.quaternion.clone();addFaceSlider('舌：上下 '+node.name,'tongueBone_'+node.uuid+'_x','bone',{node,axis:'x',base:original,range:35});addFaceSlider('舌：左右 '+node.name,'tongueBone_'+node.uuid+'_y','bone',{node,axis:'y',base:original,range:35});count+=2;}
  vrm.scene.traverse(obj=>{
   if(!obj.isMesh||!obj.morphTargetDictionary||!obj.morphTargetInfluences)return;
   for(const [name,index] of Object.entries(obj.morphTargetDictionary)){
@@ -181,7 +187,7 @@ function buildFaceControls(){
 }
 function reset(){
  for(const c of controls){c.input.value=0;c.out.value='0°';apply(c.bone,c.axis,0)}
- for(const c of faceControls){c.input.value=0;c.out.value='0%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,0);else if(c.kind==='morph')c.target.mesh.morphTargetInfluences[c.target.index]=0;}
+ for(const c of faceControls){c.input.value=0;c.out.value='0%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,0);else if(c.kind==='morph')c.target.mesh.morphTargetInfluences[c.target.index]=0;else if(c.kind==='bone'){c.input.value=50;c.out.value='0°';c.target.node.quaternion.copy(c.target.base);}}
 }
 document.getElementById('vrmFile').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
@@ -202,7 +208,7 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
 });
 document.getElementById('reset').onclick=reset;
 document.getElementById('save').onclick=()=>{const data={format:'vrm-pose-slider-json-v2',pose:controls.map(c=>({bone:c.bone,axis:c.axis,deg:+c.input.value})),face:faceControls.map(c=>({key:c.key,kind:c.kind,value:Number(c.input.value)}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='pose.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){const c=controls.find(x=>x.bone===p.bone&&x.axis===p.axis);if(c){c.input.value=p.deg;c.out.value=p.deg+'°';apply(p.bone,p.axis,p.deg)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.mesh.morphTargetInfluences[c.target.index]=f.value/100;}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
+document.getElementById('jsonFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());for(const p of data.pose||[]){const c=controls.find(x=>x.bone===p.bone&&x.axis===p.axis);if(c){c.input.value=p.deg;c.out.value=p.deg+'°';apply(p.bone,p.axis,p.deg)}}for(const f of data.face||[]){const c=faceControls.find(x=>x.key===f.key);if(c){c.input.value=f.value;c.out.value=f.value+'%';if(c.kind==='expression'&&vrm?.expressionManager)vrm.expressionManager.setValue(c.target,f.value/100);else if(c.kind==='morph')c.target.mesh.morphTargetInfluences[c.target.index]=f.value/100;else if(c.kind==='bone'){const axisVec=c.target.axis==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);c.target.node.quaternion.copy(c.target.base).multiply(new THREE.Quaternion().setFromAxisAngle(axisVec,THREE.MathUtils.degToRad((f.value/100*2-1)*c.target.range)));c.out.value=((f.value-50)/50*c.target.range).toFixed(0)+'°';}}}status.textContent='JSON読込完了';}catch(err){status.textContent='JSONを読み込めませんでした：'+err.message;}});
 function resize(){const r=document.getElementById('stage').getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
 function loop(){requestAnimationFrame(loop);orbit.update();if(vrm)vrm.update(1/60);renderer.render(scene,camera);}loop();
