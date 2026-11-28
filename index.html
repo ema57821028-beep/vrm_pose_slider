@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VRM Pose Slider</title>
+<title>VRM Pose Slider v16</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10141d;color:#eef3fb;font-family:system-ui,sans-serif}
 header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}header p{font-size:12px;color:#aab6c8;margin:4px 0 0}
@@ -37,7 +37,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 </script>
 </head>
 <body>
-<header><h1>VRM ポーズスライダー</h1><p>VRMを読み込んで関節を調整する試作版</p></header>
+<header><h1>VRM ポーズスライダー v16</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
 <section id="stage">
 <canvas id="view"></canvas>
 <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
@@ -273,13 +273,16 @@ for(const [groupId,items] of Object.entries(specs)){
   }
  }
 }
-// 骨盤の前傾と太ももの逆回転を組み合わせる専用スライダー。
-// これにより全身の位置は変えず、骨盤より上を倒しつつ太ももの向きを保ちやすくする。
-// お尻を後ろへ突き出す：骨盤を回し、左右の太ももを逆方向へ補正する。
-makePoseSlider('extraGroup','骨盤：お尻を後ろへ突き出す','pelvis_back',[
- {bone:'hips',axis:'x',scale:1},
- {bone:'rightUpperLeg',axis:'x',scale:-1},
- {bone:'leftUpperLeg',axis:'x',scale:-1}
+// 骨盤・背骨・胸・太ももを連動させる姿勢調整スライダー。
+// 腰の位置そのものは移動させず、関節の回転差で骨盤を後方へ出し、
+// 背骨〜胸を前下方へ倒し、太ももの角度も少し補正する。
+// 各VRMの骨軸や初期姿勢で向きが異なるため、まず小さい値で確認する。
+makePoseSlider('extraGroup','四つん這い補助：お尻を後ろへ','pelvis_back',[
+ {bone:'hips',axis:'x',scale:0.55},
+ {bone:'spine',axis:'x',scale:-0.65},
+ {bone:'chest',axis:'x',scale:-0.25},
+ {bone:'rightUpperLeg',axis:'x',scale:-0.35},
+ {bone:'leftUpperLeg',axis:'x',scale:-0.35}
 ],-45,45);
 
 function addFaceSlider(label,key,kind,target){
