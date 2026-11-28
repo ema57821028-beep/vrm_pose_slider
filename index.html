@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VRM Pose Slider v17.2</title>
+<title>VRM Pose Slider v17.3</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10141d;color:#eef3fb;font-family:system-ui,sans-serif}
 header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}header p{font-size:12px;color:#aab6c8;margin:4px 0 0}
@@ -37,7 +37,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 </script>
 </head>
 <body>
-<header><h1>VRM ポーズスライダー v17.2</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
+<header><h1>VRM ポーズスライダー v17.3</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
 <section id="stage">
 <canvas id="view"></canvas>
 <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
@@ -135,8 +135,6 @@ document.getElementById('cameraHome').addEventListener('click',()=>{
  camera.lookAt(orbit.target);
  orbit.update();
 });
-// 頭ボーンを注視点にして、顔へズームしやすくする。
-// カメラの向きと距離は維持したまま、注視点だけを頭へ移動する。
 document.getElementById('cameraFace').addEventListener('click',()=>{
  if(!vrm)return;
  const head=vrm.humanoid?.getNormalizedBoneNode('head');
@@ -154,30 +152,34 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x667088,2));
 const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,3);scene.add(light);
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
 let vrm=null;const base=new Map(),controls=[],faceControls=[];
-// カメラがモデル表面を通り抜けないようにする。
-// カメラから注視点へ向かう線上の最初のメッシュ表面で止める。
-// 初期カメラはモデル外なので、通常操作で体内へ侵入するのを防げる。
+// カメラが実際にモデル内部へ入り込んだ場合だけ、表面の外へ戻す。
+// 注視点→カメラ方向で表面までの距離を調べ、
+// カメラ自身がその表面より内側にあるときだけ補正する。
+// 起動時に注視点が胴体内にあっても、外側にあるカメラを表面へ移動させない。
 const cameraSurfaceRay=new THREE.Raycaster();
 const cameraSurfaceMargin=0.025;
 function keepCameraOutsideModel(){
  if(!vrm)return;
+ vrm.scene.updateMatrixWorld(true);
+ const target=orbit.target;
  const cameraPos=camera.position;
- const toTarget=orbit.target.clone().sub(cameraPos);
- const distance=toTarget.length();
- if(distance<0.0001)return;
- const direction=toTarget.multiplyScalar(1/distance);
- cameraSurfaceRay.set(cameraPos,direction);
+ const outward=cameraPos.clone().sub(target);
+ const cameraDistance=outward.length();
+ if(cameraDistance<0.0001)return;
+ outward.multiplyScalar(1/cameraDistance);
+ cameraSurfaceRay.set(target,outward);
  cameraSurfaceRay.near=0.001;
- cameraSurfaceRay.far=distance;
+ cameraSurfaceRay.far=cameraDistance;
  const hits=cameraSurfaceRay.intersectObject(vrm.scene,true);
  if(!hits.length)return;
- const hit=hits.find(h=>h.distance>0.002);
- if(!hit)return;
- const safeDistance=Math.max(0.01,hit.distance-cameraSurfaceMargin);
- if(distance>safeDistance){
-  camera.position.copy(cameraPos).addScaledVector(direction,safeDistance);
+ // 注視点から見て最初の表面よりカメラが手前＝カメラがモデル内側。
+ const surfaceDistance=hits.find(h=>h.distance>0.002)?.distance;
+ if(surfaceDistance===undefined)return;
+ if(cameraDistance<surfaceDistance+cameraSurfaceMargin){
+  camera.position.copy(target).addScaledVector(outward,surfaceDistance+cameraSurfaceMargin);
  }
 }
+
 const faceInfo=document.getElementById('faceInfo');
 const expressionNames=[
  ['まばたき','blink'],['左目を閉じる','blinkLeft'],['右目を閉じる','blinkRight'],
@@ -418,6 +420,7 @@ function loop(){
  orbit.update();
  if(vrm){
   vrm.update(1/60);
+  keepCameraOutsideModel();
   // VRM 0.x の表情更新は毎フレーム morphTargetInfluences を書き戻すため、
   // カスタム舌モーフはVRM更新の「後」に適用する。
   for(const c of faceControls){
@@ -428,8 +431,6 @@ function loop(){
     }
    }
   }
-  vrm.scene.updateMatrixWorld(true);
-  keepCameraOutsideModel();
  }
  renderer.render(scene,camera);
 }
