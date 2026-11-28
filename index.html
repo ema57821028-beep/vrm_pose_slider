@@ -103,6 +103,44 @@ orbit.enablePan=true;
 orbit.rotateSpeed=.8;
 orbit.zoomSpeed=1;
 orbit.panSpeed=.8;
+
+// カメラがVRMメッシュ内部へ入らないための衝突補正。
+// 描画マテリアルは変更せず、レイ判定中だけ両面として交差を調べる。
+const cameraCollisionRay=new THREE.Raycaster();
+const cameraCollisionNormalMatrix=new THREE.Matrix3();
+const cameraCollisionMargin=0.018;
+function keepCameraOutsideModel(){
+ if(!vrm)return;
+ const toTarget=orbit.target.clone().sub(camera.position);
+ const distance=toTarget.length();
+ if(distance<0.0001)return;
+ const direction=toTarget.multiplyScalar(1/distance);
+ cameraCollisionRay.set(camera.position,direction);
+ cameraCollisionRay.near=0;
+ cameraCollisionRay.far=Math.max(0,distance-cameraCollisionMargin);
+ const changed=[];
+ vrm.scene.traverse(obj=>{
+  if(!obj.isMesh||!obj.material)return;
+  const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+  for(const mat of mats){
+   if(!mat)continue;
+   changed.push([mat,mat.side]);
+   mat.side=THREE.DoubleSide;
+  }
+ });
+ vrm.scene.updateMatrixWorld(true);
+ const hits=cameraCollisionRay.intersectObject(vrm.scene,true);
+ for(const [mat,side] of changed)mat.side=side;
+ if(!hits.length)return;
+ const hit=hits[0];
+ if(!hit.face||!hit.object)return;
+ const normal=hit.face.normal.clone();
+ cameraCollisionNormalMatrix.getNormalMatrix(hit.object.matrixWorld);
+ normal.applyMatrix3(cameraCollisionNormalMatrix).normalize();
+ // 表面の外側へ少しだけ押し戻す。描画用マテリアルは元の片面設定のまま。
+ camera.position.copy(hit.point).addScaledVector(normal,cameraCollisionMargin);
+ camera.lookAt(orbit.target);
+}
 const defaultCameraDirection=new THREE.Vector3(0,.09,1).normalize();
 function setCameraView(view){
  const target=orbit.target.clone();
@@ -401,6 +439,7 @@ new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
 function loop(){
  requestAnimationFrame(loop);
  orbit.update();
+ keepCameraOutsideModel();
  if(vrm){
   vrm.update(1/60);
   // VRM 0.x の表情更新は毎フレーム morphTargetInfluences を書き戻すため、
