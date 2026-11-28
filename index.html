@@ -59,7 +59,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <label class="pick">JSON読込<input id="jsonFile" type="file" accept=".json"></label>
 </div>
 <div id="status">VRMファイルを選択してね。</div>
-<p style="font-size:11px;color:#aab6c8;margin:4px 0 8px">ポーズ計算はWeb VRM Poserの正規化Humanoidボーン＋Euler XYZ直接設定方式。左腕・左肘・左手の指定軸を反転補正。左脚の左右は標準方向へ戻しました。左右の指はWeb VRM Poserの指プリセットを参考に、右+Z／左-Zで曲げる方式に変更しました。</p>
+<p style="font-size:11px;color:#aab6c8;margin:4px 0 8px">ポーズ計算はWeb VRM Poserの正規化Humanoidボーン＋Euler XYZ直接設定方式。肘は実機確認に基づき左右ともY軸を曲げ、X軸をひねりに割り当て。左腕・左手の指定軸を反転補正。左脚の左右は標準方向へ戻しました。左右の指はWeb VRM Poserの指プリセットを参考に、右+Z／左-Zで曲げる方式に変更しました。</p>
 <p style="font-size:11px;color:#ffd28a;margin:4px 0 8px">注意：スライダー名と各モデルの関節の動きは、実機で引き続き確認します。</p>
 <div id="headGroup" class="group"><h2>① 頭</h2></div>
 <div id="upperBodyGroup" class="group"><h2>② 上半身</h2></div>
@@ -142,25 +142,25 @@ const expressionNames=[
 const status=document.querySelector('#status');
 const specs={
  headGroup:[
-  ['頭：前後','head','x',-50,50],['頭：左右','head','y',-50,50],['頭：傾き','head','z',-45,45]
+  ['頭：前後','head','x',-70,70],['頭：左右','head','y',-50,50],['頭：傾き','head','z',-45,45]
  ],
  upperBodyGroup:[
-  ['腰曲げ：前後','spine','x',-70,70],['腰曲げ：左右','spine','z',-55,55],['腰曲げ：ひねり','spine','y',-65,65]
+  ['腰曲げ：前後','spine','x',-115,115],['腰曲げ：左右','spine','z',-55,55],['腰曲げ：ひねり','spine','y',-65,65]
  ],
  rightArmGroup:[
-  ['右腕：前後','rightUpperArm','x',-100,100],['右腕：上下・開閉','rightUpperArm','z',-100,100],['右腕：ひねり','rightUpperArm','y',-90,90]
+  ['右腕：前後','rightUpperArm','x',-130,130],['右腕：上下・開閉','rightUpperArm','z',-125,125],['右腕：ひねり','rightUpperArm','y',-90,90]
  ],
  rightElbowGroup:[
-  ['右肘：曲げ','rightLowerArm','x',-145,15],['右肘：ひねり','rightLowerArm','y',-90,90]
+  ['右肘：曲げ','rightLowerArm','y',-145,15],['右肘：ひねり','rightLowerArm','x',-90,90]
  ],
  rightHandGroup:[
   ['右手：指を自然に曲げる','rightFingers','x',0,100],['右手：ひねり','rightHand','y',-90,90],['右手首：曲げ','rightHand','x',-90,90]
  ],
  leftArmGroup:[
-  ['左腕：前後','leftUpperArm','x',-100,100],['左腕：上下・開閉','leftUpperArm','z',-100,100],['左腕：ひねり','leftUpperArm','y',-90,90]
+  ['左腕：前後','leftUpperArm','x',-130,130],['左腕：上下・開閉','leftUpperArm','z',-125,125],['左腕：ひねり','leftUpperArm','y',-90,90]
  ],
  leftElbowGroup:[
-  ['左肘：曲げ','leftLowerArm','x',-145,15],['左肘：ひねり','leftLowerArm','y',-90,90]
+  ['左肘：曲げ','leftLowerArm','y',-145,15],['左肘：ひねり','leftLowerArm','x',-90,90]
  ],
  leftHandGroup:[
   ['左手：指を自然に曲げる','leftFingers','x',0,100],['左手：ひねり','leftHand','y',-90,90],['左手首：曲げ','leftHand','x',-90,90]
@@ -176,8 +176,8 @@ const specs={
  rightAnkleGroup:[['右足首：前後','rightFoot','x',-65,65],['右足首：ひねり','rightFoot','y',-55,55]],
  leftAnkleGroup:[['左足首：前後','leftFoot','x',-65,65],['左足首：ひねり','leftFoot','y',-55,55]],
  extraGroup:[
-  ['腰全体：前後','hips','x',-60,60],['腰全体：左右','hips','z',-45,45],['腰全体：ひねり','hips','y',-60,60],
-  ['胸：前後','chest','x',-45,45],['首：前後','neck','x',-45,45],
+  ['腰全体：前後','hips','x',-90,90],['腰全体：左右','hips','z',-45,45],['腰全体：ひねり','hips','y',-60,60],
+  ['胸：前後','chest','x',-80,80],['首：前後','neck','x',-45,45],
   ['右肩：上下','rightShoulder','z',-55,55],['左肩：上下','leftShoulder','z',-55,55]
  ]
 };
@@ -263,7 +263,8 @@ for(const [groupId,items] of Object.entries(specs)){
    let scale=1;
    // 左右差の報告に基づく個別方向補正。
    if(bone==='leftUpperArm'&&(axis==='z'||axis==='y')) scale=-1;
-   if(bone==='leftLowerArm'&&axis==='y') scale=-1;
+   // v18: 肘は実機確認でY軸が曲げ、X軸が前腕の長軸ひねりとして動いたため、
+   // 左右とも同じ軸割り当てに統一。旧Y軸の左右反転補正は解除。
    if(bone==='leftHand'&&axis==='y') scale=-1;
    // 左脚の左右スライダーは v10 の反転で逆方向になったため標準方向へ戻す。
    if(bone==='leftUpperLeg'&&axis==='z') scale=1;
@@ -277,13 +278,13 @@ for(const [groupId,items] of Object.entries(specs)){
 // 腰の位置そのものは移動させず、関節の回転差で骨盤を後方へ出し、
 // 背骨〜胸を前下方へ倒し、太ももの角度も少し補正する。
 // 各VRMの骨軸や初期姿勢で向きが異なるため、まず小さい値で確認する。
-makePoseSlider('extraGroup','四つん這い補助：お尻を後ろへ','pelvis_back',[
+makePoseSlider('extraGroup','四つん這い補助：お尻を後ろへ（拡張）','pelvis_back',[
  {bone:'hips',axis:'x',scale:0.55},
  {bone:'spine',axis:'x',scale:-0.65},
  {bone:'chest',axis:'x',scale:-0.25},
  {bone:'rightUpperLeg',axis:'x',scale:-0.35},
  {bone:'leftUpperLeg',axis:'x',scale:-0.35}
-],-45,45);
+],-70,70);
 
 function addFaceSlider(label,key,kind,target){
  const row=document.createElement('div');row.className='row';
