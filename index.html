@@ -263,8 +263,10 @@ for(const [groupId,items] of Object.entries(specs)){
    let scale=1;
    // 左右差の報告に基づく個別方向補正。
    if(bone==='leftUpperArm'&&(axis==='z'||axis==='y')) scale=-1;
-   // v18: 肘は実機確認でY軸が曲げ、X軸が前腕の長軸ひねりとして動いたため、
-   // 左右とも同じ軸割り当てに統一。
+   // 実機確認：左肘の曲げ方向は正常。右肘だけ反対方向へ曲がるため、
+   // 右前腕の曲げ(X軸)のみ回転符号を反転する。ひねり(Y軸)は変更しない。
+   if(bone==='rightLowerArm'&&axis==='x') scale=-1;
+   // v18: 肘の曲げ・ひねりの軸割り当ては左右とも維持する。
    if(bone==='leftHand'&&axis==='y') scale=-1;
    // 左脚の左右スライダーは v10 の反転で逆方向になったため標準方向へ戻す。
    if(bone==='leftUpperLeg'&&axis==='z') scale=1;
