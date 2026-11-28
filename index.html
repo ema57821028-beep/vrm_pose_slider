@@ -92,12 +92,12 @@ const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x202b3b);
-const camera=new THREE.PerspectiveCamera(32,1,.01,100);camera.position.set(0,1.2,3.4);
+const camera=new THREE.PerspectiveCamera(32,1,.001,100);camera.position.set(0,1.2,3.4);
 const orbit=new OrbitControls(camera,canvas);
 orbit.target.set(0,.9,0);
 orbit.enableDamping=true;
 orbit.enableZoom=true;
-orbit.minDistance=.28;
+orbit.minDistance=.05;
 orbit.maxDistance=12;
 orbit.enablePan=true;
 orbit.rotateSpeed=.8;
@@ -133,27 +133,30 @@ document.getElementById('cameraHome').addEventListener('click',()=>{
  camera.lookAt(orbit.target);
  orbit.update();
 });
-// 顔アップ：VRMの顔正面（頭ボーンのローカル -Z）側からカメラを向ける。
+// 顔アップ：VRM0.xをrotateVRM0した後の頭ボーン座標に合わせ、顔側から撮影する。
 document.getElementById('faceView').addEventListener('click',()=>{
  if(!vrm){status.textContent='先にVRMを読み込んでね。';return;}
  const head=nodeFor('head');
  if(!head){status.textContent='このVRMでは頭ボーンが見つからなかったよ。';return;}
  vrm.scene.updateMatrixWorld(true);
- const target=new THREE.Vector3();
- head.getWorldPosition(target);
  const headWorldQ=new THREE.Quaternion();
  head.getWorldQuaternion(headWorldQ);
- // three-vrmの正面はローカル -Z。+Zに置くと後頭部側から見ることになる。
- const faceForward=new THREE.Vector3(0,0,-1).applyQuaternion(headWorldQ).normalize();
+ const headPos=new THREE.Vector3();
+ head.getWorldPosition(headPos);
+ // このエディタではVRM0.xをrotateVRM0しているため、顔正面は頭ローカル+Z側。
+ const faceForward=new THREE.Vector3(0,0,1).applyQuaternion(headWorldQ).normalize();
  const headUp=new THREE.Vector3(0,1,0).applyQuaternion(headWorldQ).normalize();
- // 顔の中心を狙い、顔面に入り込まない距離を確保する。
- target.add(headUp.clone().multiplyScalar(0.035));
+ // 頭の中心より少し顔側・上側を注視し、顔面にカメラが入り込まない距離を保つ。
+ const target=headPos.clone()
+  .add(faceForward.clone().multiplyScalar(0.075))
+  .add(headUp.clone().multiplyScalar(0.025));
  orbit.target.copy(target);
  camera.up.copy(headUp);
- camera.position.copy(target).add(faceForward.multiplyScalar(1.35));
- camera.near=0.01;
+ camera.position.copy(target).add(faceForward.multiplyScalar(0.85));
+ camera.near=0.001;
  camera.updateProjectionMatrix();
  camera.lookAt(target);
+ orbit.minDistance=0.18;
  orbit.update();
 });
 scene.add(new THREE.HemisphereLight(0xffffff,0x667088,2));
@@ -383,7 +386,18 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
   const gltf=await loader.loadAsync(objectUrl);
   vrm=gltf.userData.vrm;
   if(!vrm)throw new Error('VRMデータが見つかりません。VRM形式か確認してね。');
-  VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);base.clear();
+  VRMUtils.rotateVRM0(vrm);
+  // 近距離でカメラがメッシュの内側に入っても、裏面が消えないよう全VRMメッシュを両面描画にする。
+  vrm.scene.traverse(obj=>{
+   if(!obj.isMesh)return;
+   const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+   for(const mat of mats){
+    if(!mat)continue;
+    mat.side=THREE.DoubleSide;
+    mat.needsUpdate=true;
+   }
+  });
+  scene.add(vrm.scene);base.clear();
   for(const c of controls){for(const t of c.targets){const node=nodeFor(t.bone);if(node&&!base.has(t.bone))base.set(t.bone,node.quaternion.clone())}}
   document.getElementById('hint').hidden=true;buildFaceControls();reset();
   status.textContent=`読み込み完了：${file.name}`;
