@@ -104,42 +104,73 @@ orbit.rotateSpeed=.8;
 orbit.zoomSpeed=1;
 orbit.panSpeed=.8;
 
-// カメラがVRMメッシュ内部へ入らないための衝突補正。
-// 描画マテリアルは変更せず、レイ判定中だけ両面として交差を調べる。
+// カメラ位置そのものが閉じたメッシュの内側に入った場合だけ外へ戻す。
+// 注視点へ向かう線分は判定しない（注視点が胴体内にあっても初期位置を動かさない）。
 const cameraCollisionRay=new THREE.Raycaster();
-const cameraCollisionNormalMatrix=new THREE.Matrix3();
-const cameraCollisionMargin=0.018;
+const cameraCollisionMargin=0.025;
+const cameraCollisionDirs=[
+ new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),
+ new THREE.Vector3(0,1,0),new THREE.Vector3(0,-1,0),
+ new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)
+];
+const cameraCollisionBox=new THREE.Box3();
+const cameraCollisionLocal=new THREE.Vector3();
+const cameraCollisionLast=new THREE.Vector3(NaN,NaN,NaN);
 function keepCameraOutsideModel(){
  if(!vrm)return;
- const toTarget=orbit.target.clone().sub(camera.position);
- const distance=toTarget.length();
- if(distance<0.0001)return;
- const direction=toTarget.multiplyScalar(1/distance);
- cameraCollisionRay.set(camera.position,direction);
- cameraCollisionRay.near=0;
- cameraCollisionRay.far=Math.max(0,distance-cameraCollisionMargin);
- const changed=[];
- vrm.scene.traverse(obj=>{
-  if(!obj.isMesh||!obj.material)return;
-  const mats=Array.isArray(obj.material)?obj.material:[obj.material];
-  for(const mat of mats){
-   if(!mat)continue;
-   changed.push([mat,mat.side]);
-   mat.side=THREE.DoubleSide;
-  }
- });
+ if(camera.position.distanceToSquared(cameraCollisionLast)<0.0000005)return;
+ cameraCollisionLast.copy(camera.position);
  vrm.scene.updateMatrixWorld(true);
- const hits=cameraCollisionRay.intersectObject(vrm.scene,true);
- for(const [mat,side] of changed)mat.side=side;
- if(!hits.length)return;
- const hit=hits[0];
- if(!hit.face||!hit.object)return;
- const normal=hit.face.normal.clone();
- cameraCollisionNormalMatrix.getNormalMatrix(hit.object.matrixWorld);
- normal.applyMatrix3(cameraCollisionNormalMatrix).normalize();
- // 表面の外側へ少しだけ押し戻す。描画用マテリアルは元の片面設定のまま。
- camera.position.copy(hit.point).addScaledVector(normal,cameraCollisionMargin);
- camera.lookAt(orbit.target);
+ let moved=false;
+ // カメラがメッシュのローカル境界箱に入っているものだけ検査する。
+ for(let pass=0;pass<2;pass++){
+  let corrected=false;
+  vrm.scene.traverse(obj=>{
+   if(corrected||!obj.isMesh||!obj.geometry)return;
+   const geo=obj.geometry;
+   if(!geo.boundingBox)geo.computeBoundingBox();
+   if(!geo.boundingBox)return;
+   cameraCollisionLocal.copy(camera.position);
+   obj.worldToLocal(cameraCollisionLocal);
+   if(!geo.boundingBox.containsPoint(cameraCollisionLocal))return;
+
+   const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+   const saved=mats.map(mat=>mat?mat.side:null);
+   for(const mat of mats)if(mat)mat.side=THREE.DoubleSide;
+
+   // 任意の斜め方向への交差数が奇数なら、カメラは閉じたメッシュ内部。
+   const probe=new THREE.Vector3(1,0.371,0.217).normalize();
+   cameraCollisionRay.set(camera.position,probe);
+   cameraCollisionRay.near=0.0001;
+   cameraCollisionRay.far=100;
+   const crossings=cameraCollisionRay.intersectObject(obj,false);
+   const inside=(crossings.length%2)===1;
+   if(inside){
+    let nearest=null;
+    for(const dir of cameraCollisionDirs){
+     cameraCollisionRay.set(camera.position,dir);
+     cameraCollisionRay.near=0.0001;
+     cameraCollisionRay.far=100;
+     const hits=cameraCollisionRay.intersectObject(obj,false);
+     if(hits.length&&(!nearest||hits[0].distance<nearest.distance)){
+      nearest={distance:hits[0].distance,point:hits[0].point.clone(),dir:dir.clone()};
+     }
+    }
+    if(nearest){
+     camera.position.copy(nearest.point).addScaledVector(nearest.dir,cameraCollisionMargin);
+     corrected=true;
+     moved=true;
+    }
+   }
+   mats.forEach((mat,i)=>{if(mat)mat.side=saved[i];});
+  });
+  if(!corrected)break;
+  vrm.scene.updateMatrixWorld(true);
+ }
+ if(moved){
+  camera.lookAt(orbit.target);
+  cameraCollisionLast.copy(camera.position);
+ }
 }
 const defaultCameraDirection=new THREE.Vector3(0,.09,1).normalize();
 function setCameraView(view){
