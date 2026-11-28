@@ -97,7 +97,7 @@ const orbit=new OrbitControls(camera,canvas);
 orbit.target.set(0,.9,0);
 orbit.enableDamping=true;
 orbit.enableZoom=true;
-orbit.minDistance=.05;
+orbit.minDistance=.18;
 orbit.maxDistance=12;
 orbit.enablePan=true;
 orbit.rotateSpeed=.8;
@@ -386,18 +386,7 @@ document.getElementById('vrmFile').addEventListener('change',async e=>{
   const gltf=await loader.loadAsync(objectUrl);
   vrm=gltf.userData.vrm;
   if(!vrm)throw new Error('VRMデータが見つかりません。VRM形式か確認してね。');
-  VRMUtils.rotateVRM0(vrm);
-  // 近距離でカメラがメッシュの内側に入っても、裏面が消えないよう全VRMメッシュを両面描画にする。
-  vrm.scene.traverse(obj=>{
-   if(!obj.isMesh)return;
-   const mats=Array.isArray(obj.material)?obj.material:[obj.material];
-   for(const mat of mats){
-    if(!mat)continue;
-    mat.side=THREE.DoubleSide;
-    mat.needsUpdate=true;
-   }
-  });
-  scene.add(vrm.scene);base.clear();
+  VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);base.clear();
   for(const c of controls){for(const t of c.targets){const node=nodeFor(t.bone);if(node&&!base.has(t.bone))base.set(t.bone,node.quaternion.clone())}}
   document.getElementById('hint').hidden=true;buildFaceControls();reset();
   status.textContent=`読み込み完了：${file.name}`;
