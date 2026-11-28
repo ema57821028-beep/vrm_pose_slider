@@ -133,7 +133,7 @@ document.getElementById('cameraHome').addEventListener('click',()=>{
  camera.lookAt(orbit.target);
  orbit.update();
 });
-// 顔アップ：ズームの注視点を胴体中央から頭部へ移す。
+// 顔アップ：VRMの顔正面（頭ボーンのローカル -Z）側からカメラを向ける。
 document.getElementById('faceView').addEventListener('click',()=>{
  if(!vrm){status.textContent='先にVRMを読み込んでね。';return;}
  const head=nodeFor('head');
@@ -141,11 +141,16 @@ document.getElementById('faceView').addEventListener('click',()=>{
  vrm.scene.updateMatrixWorld(true);
  const target=new THREE.Vector3();
  head.getWorldPosition(target);
- target.y+=0.035;
- const direction=camera.position.clone().sub(orbit.target).normalize();
- if(direction.lengthSq()<0.5) direction.set(0,0,1);
+ const headWorldQ=new THREE.Quaternion();
+ head.getWorldQuaternion(headWorldQ);
+ // three-vrmの正面はローカル -Z。+Zに置くと後頭部側から見ることになる。
+ const faceForward=new THREE.Vector3(0,0,-1).applyQuaternion(headWorldQ).normalize();
+ const headUp=new THREE.Vector3(0,1,0).applyQuaternion(headWorldQ).normalize();
+ // 顔の中心を狙い、顔面に入り込まない距離を確保する。
+ target.add(headUp.clone().multiplyScalar(0.035));
  orbit.target.copy(target);
- camera.position.copy(target).add(direction.multiplyScalar(0.82));
+ camera.up.copy(headUp);
+ camera.position.copy(target).add(faceForward.multiplyScalar(1.35));
  camera.near=0.01;
  camera.updateProjectionMatrix();
  camera.lookAt(target);
