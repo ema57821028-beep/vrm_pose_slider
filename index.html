@@ -1,0 +1,457 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRM ポーズスライダー</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #111722;
+  color: #eaf1ff;
+  font-family: sans-serif;
+}
+
+header {
+  padding: 14px;
+  background: #172335;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+h2 {
+  margin: 0 0 5px;
+  font-size: 19px;
+}
+
+header small { color: #aab6c8; }
+
+#stage {
+  height: 42vh;
+  min-height: 260px;
+  background: #202d40;
+  position: relative;
+}
+
+#view {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+main {
+  padding: 12px;
+  max-width: 900px;
+  margin: auto;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+button, .pick {
+  background: #263b57;
+  color: white;
+  border: 1px solid #405979;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+}
+
+button:active { background: #42658e; }
+
+input[type=file] { display: none; }
+
+#status {
+  font-size: 12px;
+  color: #aab6c8;
+  margin: 10px 0;
+}
+
+.group {
+  background: #1b2738;
+  border: 1px solid #303f55;
+  border-radius: 14px;
+  margin: 12px 0;
+  padding: 12px;
+}
+
+.group h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 86px 1fr 42px;
+  gap: 8px;
+  align-items: center;
+  margin: 9px 0;
+}
+
+.row label { font-size: 12px; }
+
+.row output {
+  font-size: 12px;
+  text-align: right;
+  color: #cfe3ff;
+}
+
+input[type=range] {
+  width: 100%;
+  accent-color: #78b8ff;
+}
+
+#hint {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: #111a28cc;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>VRM ポーズスライダー</h2>
+  <small>VRMを読み込んで関節を調整するツール</small>
+</header>
+
+<section id="stage">
+  <canvas id="view"></canvas>
+  <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
+</section>
+
+<main>
+
+<div class="bar">
+  <label class="pick">
+    VRMを読み込む
+    <input id="vrmFile" type="file" accept=".vrm">
+  </label>
+
+  <button id="reset">リセット</button>
+  <button id="save">ポーズJSON保存</button>
+
+  <label class="pick">
+    JSON読込
+    <input id="jsonFile" type="file" accept=".json">
+  </label>
+</div>
+
+<div id="status">VRMファイルを選択してね。</div>
+<div id="controls"></div>
+
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.2.0/lib/three-vrm.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRM, VRMLoaderPlugin } from "@pixiv/three-vrm";
+
+const canvas = document.getElementById("view");
+const status = document.getElementById("status");
+const hint = document.getElementById("hint");
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x202d40);
+
+const camera = new THREE.PerspectiveCamera(
+  30, 1, 0.1, 100
+);
+camera.position.set(0, 1.3, 3.5);
+
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: false
+});
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x71809b, 2));
+
+const light = new THREE.DirectionalLight(0xffffff, 2);
+light.position.set(1, 3, 2);
+scene.add(light);
+
+const grid = new THREE.GridHelper(5, 10, 0x53647a, 0x35445a);
+scene.add(grid);
+
+let currentVRM = null;
+let originalPose = {};
+let controls = [];
+
+function resize() {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (currentVRM) currentVRM.update(1 / 60);
+  renderer.render(scene, camera);
+}
+animate();
+
+const groups = [
+  {
+    title: "肩・腕",
+    bones: [
+      ["leftUpperArm", "左上腕"],
+      ["rightUpperArm", "右上腕"],
+      ["leftShoulder", "左肩"],
+      ["rightShoulder", "右肩"]
+    ]
+  },
+  {
+    title: "肘・手首",
+    bones: [
+      ["leftLowerArm", "左肘"],
+      ["rightLowerArm", "右肘"],
+      ["leftHand", "左手首"],
+      ["rightHand", "右手首"]
+    ]
+  },
+  {
+    title: "股関節・脚",
+    bones: [
+      ["leftUpperLeg", "左太もも"],
+      ["rightUpperLeg", "右太もも"]
+    ]
+  },
+  {
+    title: "膝・足首",
+    bones: [
+      ["leftLowerLeg", "左膝"],
+      ["rightLowerLeg", "右膝"],
+      ["leftFoot", "左足首"],
+      ["rightFoot", "右足首"]
+    ]
+  },
+  {
+    title: "胴体・頭",
+    bones: [
+      ["spine", "背骨"],
+      ["chest", "胸"],
+      ["upperChest", "上胸"],
+      ["neck", "首"],
+      ["head", "頭"]
+    ]
+  }
+];
+
+function buildControls() {
+  const root = document.getElementById("controls");
+  root.innerHTML = "";
+  controls = [];
+
+  groups.forEach(group => {
+    const box = document.createElement("section");
+    box.className = "group";
+
+    const title = document.createElement("h3");
+    title.textContent = group.title;
+    box.appendChild(title);
+
+    group.bones.forEach(([boneName, label]) => {
+      ["x", "y", "z"].forEach(axis => {
+        const row = document.createElement("div");
+        row.className = "row";
+
+        const lab = document.createElement("label");
+        lab.textContent = label + " " + axis.toUpperCase();
+
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.min = -180;
+        slider.max = 180;
+        slider.step = 1;
+        slider.value = 0;
+
+        const output = document.createElement("output");
+        output.textContent = "0°";
+
+        slider.addEventListener("input", () => {
+          output.textContent = slider.value + "°";
+          setBoneRotation(boneName, axis, Number(slider.value));
+        });
+
+        row.append(lab, slider, output);
+        box.appendChild(row);
+
+        controls.push({ boneName, axis, slider, output });
+      });
+    });
+
+    root.appendChild(box);
+  });
+}
+
+function setBoneRotation(boneName, axis, degrees) {
+  if (!currentVRM) return;
+
+  const bone = currentVRM.humanoid.getNormalizedBoneNode(boneName);
+  if (!bone) return;
+
+  bone.rotation[axis] = THREE.MathUtils.degToRad(degrees);
+}
+
+function getPose() {
+  const pose = {};
+
+  if (!currentVRM) return pose;
+
+  groups.forEach(group => {
+    group.bones.forEach(([boneName]) => {
+      const bone = currentVRM.humanoid.getNormalizedBoneNode(boneName);
+      if (!bone) return;
+
+      pose[boneName] = {
+        x: bone.rotation.x,
+        y: bone.rotation.y,
+        z: bone.rotation.z
+      };
+    });
+  });
+
+  return pose;
+}
+
+function applyPose(pose) {
+  if (!currentVRM) return;
+
+  controls.forEach(item => {
+    const bone = currentVRM.humanoid.getNormalizedBoneNode(item.boneName);
+    if (!bone) return;
+
+    const value = pose[item.boneName]?.[item.axis];
+    if (typeof value !== "number") return;
+
+    bone.rotation[item.axis] = value;
+    const degrees = THREE.MathUtils.radToDeg(value);
+    item.slider.value = degrees;
+    item.output.textContent = Math.round(degrees) + "°";
+  });
+}
+
+buildControls();
+
+document.getElementById("vrmFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  status.textContent = "VRMを読み込み中…";
+
+  try {
+    const url = URL.createObjectURL(file);
+    const loader = new GLTFLoader();
+    loader.register(parser => new VRMLoaderPlugin(parser));
+
+    const gltf = await loader.loadAsync(url);
+    const vrm = gltf.userData.vrm;
+
+    if (!vrm) throw new Error("VRMモデルを認識できませんでした。");
+
+    if (currentVRM) scene.remove(currentVRM.scene);
+
+    currentVRM = vrm;
+    scene.add(vrm.scene);
+
+    vrm.scene.rotation.y = Math.PI;
+    vrm.scene.position.set(0, 0, 0);
+
+    originalPose = getPose();
+
+    controls.forEach(item => {
+      item.slider.value = 0;
+      item.output.textContent = "0°";
+    });
+
+    hint.style.display = "none";
+    status.textContent = "読み込み完了！スライダーでポーズを調整してね。";
+
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error(error);
+    status.textContent = "読み込み失敗：" + error.message;
+  }
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+  if (!currentVRM) return;
+
+  applyPose(originalPose);
+  status.textContent = "ポーズをリセットしたよ。";
+});
+
+document.getElementById("save").addEventListener("click", () => {
+  if (!currentVRM) {
+    status.textContent = "先にVRMを読み込んでね。";
+    return;
+  }
+
+  const data = {
+    format: "vrm-pose-slider",
+    version: 1,
+    pose: getPose()
+  };
+
+  const blob = new Blob(
+    [JSON.stringify(data, null, 2)],
+    { type: "application/json" }
+  );
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "vrm_pose.json";
+  a.click();
+  URL.revokeObjectURL(url);
+
+  status.textContent = "ポーズJSONを保存したよ！";
+});
+
+document.getElementById("jsonFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  try {
+    const data = JSON.parse(await file.text());
+    applyPose(data.pose || data);
+    status.textContent = "JSONポーズを読み込んだよ！";
+  } catch (error) {
+    status.textContent = "JSONの読み込みに失敗したよ。";
+  }
+});
+</script>
+
+</body>
+</html>
