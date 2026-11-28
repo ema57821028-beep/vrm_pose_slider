@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VRM Pose Slider v17.3</title>
+<title>VRM Pose Slider v16</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10141d;color:#eef3fb;font-family:system-ui,sans-serif}
 header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}header p{font-size:12px;color:#aab6c8;margin:4px 0 0}
@@ -16,6 +16,7 @@ header{padding:12px;background:#151c28;position:sticky;top:0;z-index:2}h1{font-s
 #viewGizmo .left{left:3px;top:43px}#viewGizmo .right{right:3px;top:43px}
 #viewGizmo .top{left:41px;top:4px}#viewGizmo .bottom{left:41px;bottom:4px}
 #cameraHome{position:absolute;right:12px;top:136px;padding:6px 9px;font-size:11px;background:#14243bdc}
+#faceView{position:absolute;right:12px;top:174px;padding:6px 9px;font-size:11px;background:#284d73;border:1px solid #8fc5f5;color:#fff;border-radius:8px}
 #cameraHelp{position:absolute;right:12px;bottom:10px;padding:5px 8px;border-radius:7px;background:#10141dcc;color:#d9eaff;font-size:10px;pointer-events:none}
 main{padding:12px;max-width:900px;margin:auto}.bar{display:flex;gap:8px;flex-wrap:wrap}
 button,.pick{background:#26364c;color:white;border:1px solid #40516b;border-radius:9px;padding:10px;font-size:13px;display:inline-block}
@@ -37,7 +38,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 </script>
 </head>
 <body>
-<header><h1>VRM ポーズスライダー v17.3</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
+<header><h1>VRM ポーズスライダー v16</h1><p>骨盤・背骨・胸の連動調整を追加</p></header>
 <section id="stage">
 <canvas id="view"></canvas>
 <div id="hint">「VRMを読み込む」からモデルを選んでね</div>
@@ -50,7 +51,7 @@ input[type=range]{width:100%;accent-color:#78b8ff;height:28px}small{color:#aab6c
 <button class="bottom" data-view="bottom">下</button>
 </div>
 <button id="cameraHome" type="button">視点リセット</button>
-<button id="cameraFace" type="button" style="position:absolute;right:12px;top:174px;padding:6px 9px;font-size:11px;background:#285078">顔に注目</button>
+<button id="faceView" type="button">顔アップ</button>
 <div id="cameraHelp">ドラッグ：回転 ／ ピンチ：拡大縮小</div>
 </section>
 <main>
@@ -96,15 +97,81 @@ const orbit=new OrbitControls(camera,canvas);
 orbit.target.set(0,.9,0);
 orbit.enableDamping=true;
 orbit.enableZoom=true;
-// 顔・舌へかなり近づいても、カメラ手前のクリップ面で切れにくくする。
-// 初期位置は変更せず、ズーム時だけ近接できるようにする。
-orbit.minDistance=.015;
-orbit.maxDistance=30;
-orbit.zoomToCursor=true;
+orbit.minDistance=.18;
+orbit.maxDistance=12;
 orbit.enablePan=true;
 orbit.rotateSpeed=.8;
 orbit.zoomSpeed=1;
 orbit.panSpeed=.8;
+
+// カメラ位置そのものが閉じたメッシュの内側に入った場合だけ外へ戻す。
+// 注視点へ向かう線分は判定しない（注視点が胴体内にあっても初期位置を動かさない）。
+const cameraCollisionRay=new THREE.Raycaster();
+const cameraCollisionMargin=0.025;
+const cameraCollisionDirs=[
+ new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),
+ new THREE.Vector3(0,1,0),new THREE.Vector3(0,-1,0),
+ new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)
+];
+const cameraCollisionBox=new THREE.Box3();
+const cameraCollisionLocal=new THREE.Vector3();
+const cameraCollisionLast=new THREE.Vector3(NaN,NaN,NaN);
+function keepCameraOutsideModel(){
+ if(!vrm)return;
+ if(camera.position.distanceToSquared(cameraCollisionLast)<0.0000005)return;
+ cameraCollisionLast.copy(camera.position);
+ vrm.scene.updateMatrixWorld(true);
+ let moved=false;
+ // カメラがメッシュのローカル境界箱に入っているものだけ検査する。
+ for(let pass=0;pass<2;pass++){
+  let corrected=false;
+  vrm.scene.traverse(obj=>{
+   if(corrected||!obj.isMesh||!obj.geometry)return;
+   const geo=obj.geometry;
+   if(!geo.boundingBox)geo.computeBoundingBox();
+   if(!geo.boundingBox)return;
+   cameraCollisionLocal.copy(camera.position);
+   obj.worldToLocal(cameraCollisionLocal);
+   if(!geo.boundingBox.containsPoint(cameraCollisionLocal))return;
+
+   const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+   const saved=mats.map(mat=>mat?mat.side:null);
+   for(const mat of mats)if(mat)mat.side=THREE.DoubleSide;
+
+   // 任意の斜め方向への交差数が奇数なら、カメラは閉じたメッシュ内部。
+   const probe=new THREE.Vector3(1,0.371,0.217).normalize();
+   cameraCollisionRay.set(camera.position,probe);
+   cameraCollisionRay.near=0.0001;
+   cameraCollisionRay.far=100;
+   const crossings=cameraCollisionRay.intersectObject(obj,false);
+   const inside=(crossings.length%2)===1;
+   if(inside){
+    let nearest=null;
+    for(const dir of cameraCollisionDirs){
+     cameraCollisionRay.set(camera.position,dir);
+     cameraCollisionRay.near=0.0001;
+     cameraCollisionRay.far=100;
+     const hits=cameraCollisionRay.intersectObject(obj,false);
+     if(hits.length&&(!nearest||hits[0].distance<nearest.distance)){
+      nearest={distance:hits[0].distance,point:hits[0].point.clone(),dir:dir.clone()};
+     }
+    }
+    if(nearest){
+     camera.position.copy(nearest.point).addScaledVector(nearest.dir,cameraCollisionMargin);
+     corrected=true;
+     moved=true;
+    }
+   }
+   mats.forEach((mat,i)=>{if(mat)mat.side=saved[i];});
+  });
+  if(!corrected)break;
+  vrm.scene.updateMatrixWorld(true);
+ }
+ if(moved){
+  camera.lookAt(orbit.target);
+  cameraCollisionLast.copy(camera.position);
+ }
+}
 const defaultCameraDirection=new THREE.Vector3(0,.09,1).normalize();
 function setCameraView(view){
  const target=orbit.target.clone();
@@ -135,51 +202,36 @@ document.getElementById('cameraHome').addEventListener('click',()=>{
  camera.lookAt(orbit.target);
  orbit.update();
 });
-document.getElementById('cameraFace').addEventListener('click',()=>{
- if(!vrm)return;
- const head=vrm.humanoid?.getNormalizedBoneNode('head');
- if(!head)return;
+// 顔アップ：VRM0.xをrotateVRM0した後の頭ボーン座標に合わせ、顔側から撮影する。
+document.getElementById('faceView').addEventListener('click',()=>{
+ if(!vrm){status.textContent='先にVRMを読み込んでね。';return;}
+ const head=nodeFor('head');
+ if(!head){status.textContent='このVRMでは頭ボーンが見つからなかったよ。';return;}
  vrm.scene.updateMatrixWorld(true);
- const nextTarget=head.getWorldPosition(new THREE.Vector3());
- nextTarget.y+=0.035;
- const shift=nextTarget.clone().sub(orbit.target);
- orbit.target.copy(nextTarget);
- camera.position.add(shift);
- camera.lookAt(orbit.target);
+ const headWorldQ=new THREE.Quaternion();
+ head.getWorldQuaternion(headWorldQ);
+ const headPos=new THREE.Vector3();
+ head.getWorldPosition(headPos);
+ // このエディタではVRM0.xをrotateVRM0しているため、顔正面は頭ローカル+Z側。
+ const faceForward=new THREE.Vector3(0,0,1).applyQuaternion(headWorldQ).normalize();
+ const headUp=new THREE.Vector3(0,1,0).applyQuaternion(headWorldQ).normalize();
+ // 頭の中心より少し顔側・上側を注視し、顔面にカメラが入り込まない距離を保つ。
+ const target=headPos.clone()
+  .add(faceForward.clone().multiplyScalar(0.075))
+  .add(headUp.clone().multiplyScalar(0.025));
+ orbit.target.copy(target);
+ camera.up.copy(headUp);
+ camera.position.copy(target).add(faceForward.multiplyScalar(0.85));
+ camera.near=0.001;
+ camera.updateProjectionMatrix();
+ camera.lookAt(target);
+ orbit.minDistance=0.18;
  orbit.update();
 });
 scene.add(new THREE.HemisphereLight(0xffffff,0x667088,2));
 const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,3);scene.add(light);
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser));
 let vrm=null;const base=new Map(),controls=[],faceControls=[];
-// カメラが実際にモデル内部へ入り込んだ場合だけ、表面の外へ戻す。
-// 注視点→カメラ方向で表面までの距離を調べ、
-// カメラ自身がその表面より内側にあるときだけ補正する。
-// 起動時に注視点が胴体内にあっても、外側にあるカメラを表面へ移動させない。
-const cameraSurfaceRay=new THREE.Raycaster();
-const cameraSurfaceMargin=0.025;
-function keepCameraOutsideModel(){
- if(!vrm)return;
- vrm.scene.updateMatrixWorld(true);
- const target=orbit.target;
- const cameraPos=camera.position;
- const outward=cameraPos.clone().sub(target);
- const cameraDistance=outward.length();
- if(cameraDistance<0.0001)return;
- outward.multiplyScalar(1/cameraDistance);
- cameraSurfaceRay.set(target,outward);
- cameraSurfaceRay.near=0.001;
- cameraSurfaceRay.far=cameraDistance;
- const hits=cameraSurfaceRay.intersectObject(vrm.scene,true);
- if(!hits.length)return;
- // 注視点から見て最初の表面よりカメラが手前＝カメラがモデル内側。
- const surfaceDistance=hits.find(h=>h.distance>0.002)?.distance;
- if(surfaceDistance===undefined)return;
- if(cameraDistance<surfaceDistance+cameraSurfaceMargin){
-  camera.position.copy(target).addScaledVector(outward,surfaceDistance+cameraSurfaceMargin);
- }
-}
-
 const faceInfo=document.getElementById('faceInfo');
 const expressionNames=[
  ['まばたき','blink'],['左目を閉じる','blinkLeft'],['右目を閉じる','blinkRight'],
@@ -418,17 +470,14 @@ new ResizeObserver(resize).observe(document.getElementById('stage'));resize();
 function loop(){
  requestAnimationFrame(loop);
  orbit.update();
+ keepCameraOutsideModel();
  if(vrm){
   vrm.update(1/60);
-  keepCameraOutsideModel();
   // VRM 0.x の表情更新は毎フレーム morphTargetInfluences を書き戻すため、
   // カスタム舌モーフはVRM更新の「後」に適用する。
   for(const c of faceControls){
    if(c.kind==='morph'&&c.target?.mesh?.morphTargetInfluences){
-    const influences=c.target.mesh.morphTargetInfluences;
-    if(c.target.index>=0&&c.target.index<influences.length){
-     influences[c.target.index]=Number(c.target.value)||0;
-    }
+    c.target.mesh.morphTargetInfluences[c.target.index]=c.target.value||0;
    }
   }
  }
